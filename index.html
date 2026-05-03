@@ -1,0 +1,1160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>VoiceFlow — Text to Speech</title>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Sans:ital,wght@0,300;0,400;0,500;1,300&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #0a0a0f;
+    --surface: #13131c;
+    --card: #1a1a28;
+    --border: rgba(255,255,255,0.07);
+    --accent: #6c63ff;
+    --accent2: #ff6b9d;
+    --accent3: #00d4aa;
+    --text: #f0f0f8;
+    --muted: #7a7a9a;
+    --glow: rgba(108,99,255,0.35);
+  }
+
+  html { scroll-behavior: smooth; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'DM Sans', sans-serif;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* Ambient background */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background:
+      radial-gradient(ellipse 80% 50% at 20% 10%, rgba(108,99,255,0.12) 0%, transparent 60%),
+      radial-gradient(ellipse 60% 40% at 80% 80%, rgba(255,107,157,0.08) 0%, transparent 60%),
+      radial-gradient(ellipse 50% 60% at 50% 50%, rgba(0,212,170,0.04) 0%, transparent 60%);
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  /* Noise texture */
+  body::after {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.03'/%3E%3C/svg%3E");
+    pointer-events: none;
+    z-index: 0;
+    opacity: 0.4;
+  }
+
+  .container {
+    position: relative;
+    z-index: 1;
+    max-width: 900px;
+    margin: 0 auto;
+    padding: 0 24px;
+  }
+
+  /* ── HEADER ── */
+  header {
+    padding: 36px 0 0;
+    text-align: center;
+  }
+
+  .logo {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    font-family: 'Syne', sans-serif;
+    font-weight: 800;
+    font-size: 1.5rem;
+    letter-spacing: -0.02em;
+    color: var(--text);
+    text-decoration: none;
+    margin-bottom: 40px;
+  }
+
+  .logo-icon {
+    width: 36px;
+    height: 36px;
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    border-radius: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 0 20px var(--glow);
+  }
+
+  .logo-icon svg { width: 20px; height: 20px; }
+
+  .hero-title {
+    font-family: 'Syne', sans-serif;
+    font-size: clamp(2.4rem, 6vw, 4rem);
+    font-weight: 800;
+    line-height: 1.1;
+    letter-spacing: -0.03em;
+    margin-bottom: 16px;
+  }
+
+  .hero-title span {
+    background: linear-gradient(90deg, var(--accent), var(--accent2), var(--accent3));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+
+  .hero-sub {
+    color: var(--muted);
+    font-size: 1.05rem;
+    font-weight: 300;
+    max-width: 480px;
+    margin: 0 auto 48px;
+    line-height: 1.7;
+  }
+
+  /* ── LANGUAGE BADGE ── */
+  .lang-strip {
+    display: flex;
+    justify-content: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-bottom: 48px;
+  }
+
+  .lang-pill {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 5px 14px;
+    font-size: 0.75rem;
+    color: var(--muted);
+    letter-spacing: 0.02em;
+    transition: all 0.2s;
+  }
+
+  .lang-pill.highlight {
+    border-color: rgba(108,99,255,0.4);
+    color: var(--accent);
+    background: rgba(108,99,255,0.08);
+  }
+
+  /* ── MAIN CARD ── */
+  .main-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 24px;
+    overflow: hidden;
+    box-shadow:
+      0 0 0 1px rgba(255,255,255,0.03),
+      0 40px 80px rgba(0,0,0,0.5),
+      0 0 60px rgba(108,99,255,0.06);
+    margin-bottom: 32px;
+  }
+
+  /* Language + Voice row */
+  .controls-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1px;
+    background: var(--border);
+  }
+
+  .control-cell {
+    background: var(--card);
+    padding: 20px 24px;
+  }
+
+  .control-label {
+    font-size: 0.7rem;
+    font-weight: 500;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 10px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .control-label svg { width: 12px; height: 12px; opacity: 0.7; }
+
+  select {
+    width: 100%;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    color: var(--text);
+    font-family: 'DM Sans', sans-serif;
+    font-size: 0.9rem;
+    padding: 10px 14px;
+    cursor: pointer;
+    outline: none;
+    transition: border-color 0.2s, box-shadow 0.2s;
+    appearance: none;
+    -webkit-appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%237a7a9a' stroke-width='2'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 12px center;
+    padding-right: 36px;
+  }
+
+  select:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(108,99,255,0.15); }
+  select option { background: var(--surface); }
+
+  /* Gender toggle */
+  .gender-toggle {
+    display: flex;
+    gap: 6px;
+  }
+
+  .gender-btn {
+    flex: 1;
+    padding: 10px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--muted);
+    cursor: pointer;
+    font-family: 'DM Sans', sans-serif;
+    font-size: 0.85rem;
+    font-weight: 500;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    transition: all 0.2s;
+  }
+
+  .gender-btn.active-male {
+    background: rgba(108,99,255,0.15);
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+
+  .gender-btn.active-female {
+    background: rgba(255,107,157,0.15);
+    border-color: var(--accent2);
+    color: var(--accent2);
+  }
+
+  .gender-btn:hover:not(.active-male):not(.active-female) {
+    border-color: rgba(255,255,255,0.15);
+    color: var(--text);
+  }
+
+  /* Voice name display */
+  .voice-info {
+    margin-top: 10px;
+    font-size: 0.78rem;
+    color: var(--muted);
+    min-height: 18px;
+  }
+
+  .voice-info span { color: var(--accent3); }
+
+  /* Speed / Pitch row */
+  .sliders-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1px;
+    background: var(--border);
+    border-top: 1px solid var(--border);
+  }
+
+  .slider-cell {
+    background: var(--card);
+    padding: 18px 24px;
+  }
+
+  .slider-header {
+    display: flex;
+    justify-content: space-between;
+    margin-bottom: 10px;
+    font-size: 0.72rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+
+  .slider-val {
+    color: var(--text);
+    font-weight: 500;
+  }
+
+  input[type=range] {
+    width: 100%;
+    -webkit-appearance: none;
+    appearance: none;
+    height: 4px;
+    border-radius: 4px;
+    background: var(--surface);
+    outline: none;
+    cursor: pointer;
+  }
+
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 8px var(--glow);
+    cursor: pointer;
+    transition: transform 0.1s;
+  }
+
+  input[type=range]::-webkit-slider-thumb:hover { transform: scale(1.2); }
+
+  #pitch-range::-webkit-slider-thumb { background: var(--accent2); }
+
+  /* Textarea */
+  .textarea-wrap {
+    padding: 0;
+    border-top: 1px solid var(--border);
+    position: relative;
+  }
+
+  textarea {
+    width: 100%;
+    min-height: 200px;
+    background: transparent;
+    border: none;
+    outline: none;
+    color: var(--text);
+    font-family: 'DM Sans', sans-serif;
+    font-size: 1rem;
+    font-weight: 300;
+    line-height: 1.8;
+    padding: 28px 28px 60px;
+    resize: none;
+    caret-color: var(--accent);
+  }
+
+  textarea::placeholder { color: rgba(122,122,154,0.5); font-style: italic; }
+
+  .textarea-footer {
+    position: absolute;
+    bottom: 0;
+    left: 0; right: 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 24px;
+    border-top: 1px solid var(--border);
+    background: rgba(26,26,40,0.8);
+    backdrop-filter: blur(8px);
+  }
+
+  .char-count { font-size: 0.78rem; color: var(--muted); }
+  .char-count.warn { color: #f59e0b; }
+  .char-count.limit { color: #ef4444; }
+
+  .quick-btns {
+    display: flex;
+    gap: 8px;
+  }
+
+  .quick-btn {
+    font-size: 0.72rem;
+    padding: 4px 10px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: transparent;
+    color: var(--muted);
+    cursor: pointer;
+    transition: all 0.15s;
+    font-family: 'DM Sans', sans-serif;
+  }
+
+  .quick-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+  /* ── GENERATE BUTTON ── */
+  .generate-btn {
+    width: 100%;
+    padding: 20px;
+    background: linear-gradient(135deg, var(--accent), #8b5cf6);
+    border: none;
+    border-radius: 16px;
+    color: white;
+    font-family: 'Syne', sans-serif;
+    font-size: 1.05rem;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    transition: all 0.3s;
+    box-shadow: 0 8px 32px rgba(108,99,255,0.3);
+    position: relative;
+    overflow: hidden;
+    margin-bottom: 16px;
+  }
+
+  .generate-btn::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(135deg, rgba(255,255,255,0.1), transparent);
+    opacity: 0;
+    transition: opacity 0.3s;
+  }
+
+  .generate-btn:hover::before { opacity: 1; }
+  .generate-btn:hover { transform: translateY(-2px); box-shadow: 0 12px 40px rgba(108,99,255,0.45); }
+  .generate-btn:active { transform: translateY(0); }
+
+  .generate-btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+    transform: none;
+    box-shadow: none;
+  }
+
+  /* Ripple / loading state */
+  .btn-spinner {
+    width: 20px; height: 20px;
+    border: 2px solid rgba(255,255,255,0.3);
+    border-top-color: white;
+    border-radius: 50%;
+    animation: spin 0.7s linear infinite;
+    display: none;
+  }
+
+  .generate-btn.loading .btn-spinner { display: block; }
+  .generate-btn.loading .btn-text { opacity: 0.7; }
+
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* ── PLAYER ── */
+  .player-card {
+    background: var(--card);
+    border: 1px solid rgba(0,212,170,0.2);
+    border-radius: 16px;
+    padding: 20px 24px;
+    display: none;
+    flex-direction: column;
+    gap: 16px;
+    animation: slideUp 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+    box-shadow: 0 0 40px rgba(0,212,170,0.06);
+    margin-bottom: 16px;
+  }
+
+  .player-card.visible { display: flex; }
+
+  @keyframes slideUp {
+    from { opacity: 0; transform: translateY(20px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .player-top {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+
+  .play-btn {
+    width: 48px; height: 48px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, var(--accent3), #00a884);
+    border: none;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    box-shadow: 0 0 20px rgba(0,212,170,0.3);
+    transition: all 0.2s;
+  }
+
+  .play-btn:hover { transform: scale(1.08); box-shadow: 0 0 28px rgba(0,212,170,0.5); }
+  .play-btn svg { width: 20px; height: 20px; color: white; fill: white; }
+
+  .player-info { flex: 1; }
+  .player-title {
+    font-size: 0.82rem;
+    font-weight: 500;
+    color: var(--accent3);
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    margin-bottom: 2px;
+  }
+
+  .player-voice { font-size: 0.85rem; color: var(--muted); }
+
+  /* Waveform visualizer */
+  .waveform {
+    height: 48px;
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    padding: 0 4px;
+  }
+
+  .wave-bar {
+    flex: 1;
+    border-radius: 2px;
+    background: rgba(0,212,170,0.25);
+    height: 6px;
+    transition: height 0.1s ease, background 0.1s;
+  }
+
+  .wave-bar.active { background: var(--accent3); }
+
+  /* Progress bar */
+  .progress-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font-size: 0.78rem;
+    color: var(--muted);
+  }
+
+  .progress-track {
+    flex: 1;
+    height: 4px;
+    background: var(--surface);
+    border-radius: 4px;
+    cursor: pointer;
+    position: relative;
+  }
+
+  .progress-fill {
+    height: 100%;
+    background: linear-gradient(90deg, var(--accent3), var(--accent));
+    border-radius: 4px;
+    width: 0%;
+    transition: width 0.1s linear;
+  }
+
+  /* Download btn */
+  .dl-btn {
+    padding: 10px 20px;
+    border-radius: 10px;
+    border: 1px solid rgba(0,212,170,0.3);
+    background: transparent;
+    color: var(--accent3);
+    font-family: 'DM Sans', sans-serif;
+    font-size: 0.82rem;
+    font-weight: 500;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    transition: all 0.2s;
+    text-decoration: none;
+  }
+
+  .dl-btn:hover { background: rgba(0,212,170,0.1); border-color: var(--accent3); }
+
+  /* ── STATUS MESSAGE ── */
+  .status-msg {
+    text-align: center;
+    font-size: 0.82rem;
+    padding: 10px 16px;
+    border-radius: 10px;
+    display: none;
+    margin-bottom: 12px;
+    animation: fadeIn 0.3s ease;
+  }
+
+  .status-msg.error {
+    display: block;
+    background: rgba(239,68,68,0.1);
+    border: 1px solid rgba(239,68,68,0.2);
+    color: #f87171;
+  }
+
+  .status-msg.info {
+    display: block;
+    background: rgba(108,99,255,0.1);
+    border: 1px solid rgba(108,99,255,0.2);
+    color: #a78bfa;
+  }
+
+  @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+
+  /* ── FEATURES ── */
+  .features {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 12px;
+    margin: 40px 0 32px;
+  }
+
+  .feat {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 20px;
+    transition: border-color 0.2s;
+  }
+
+  .feat:hover { border-color: rgba(108,99,255,0.3); }
+
+  .feat-icon {
+    width: 36px; height: 36px;
+    border-radius: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 12px;
+    font-size: 1.1rem;
+  }
+
+  .feat h3 {
+    font-family: 'Syne', sans-serif;
+    font-size: 0.85rem;
+    font-weight: 700;
+    margin-bottom: 4px;
+  }
+
+  .feat p { font-size: 0.78rem; color: var(--muted); line-height: 1.6; }
+
+  /* ── FOOTER ── */
+  footer {
+    text-align: center;
+    padding: 32px 0 40px;
+    font-size: 0.78rem;
+    color: var(--muted);
+    border-top: 1px solid var(--border);
+  }
+
+  footer a { color: var(--accent); text-decoration: none; }
+
+  /* Animated waveform logo */
+  .wave-anim {
+    display: flex;
+    gap: 2px;
+    align-items: center;
+    height: 16px;
+  }
+
+  .wave-anim span {
+    width: 3px;
+    border-radius: 2px;
+    background: white;
+    animation: wavePulse 1s ease-in-out infinite;
+  }
+
+  .wave-anim span:nth-child(1) { height: 6px; animation-delay: 0s; }
+  .wave-anim span:nth-child(2) { height: 12px; animation-delay: 0.1s; }
+  .wave-anim span:nth-child(3) { height: 8px; animation-delay: 0.2s; }
+  .wave-anim span:nth-child(4) { height: 14px; animation-delay: 0.15s; }
+  .wave-anim span:nth-child(5) { height: 6px; animation-delay: 0.05s; }
+
+  @keyframes wavePulse {
+    0%, 100% { transform: scaleY(1); opacity: 0.8; }
+    50% { transform: scaleY(0.4); opacity: 1; }
+  }
+
+  /* Responsive */
+  @media (max-width: 600px) {
+    .controls-row, .sliders-row { grid-template-columns: 1fr; }
+    .features { grid-template-columns: 1fr; }
+    .hero-title { font-size: 2rem; }
+  }
+</style>
+</head>
+<body>
+
+<div class="container">
+
+  <!-- Header -->
+  <header>
+    <a href="#" class="logo">
+      <div class="logo-icon">
+        <div class="wave-anim">
+          <span></span><span></span><span></span><span></span><span></span>
+        </div>
+      </div>
+      VoiceFlow
+    </a>
+
+    <h1 class="hero-title">
+      Turn Words Into<br><span>Natural Human Voice</span>
+    </h1>
+    <p class="hero-sub">Lifelike text-to-speech powered by your browser — supports every language, multiple voices, and fluent Bangla pronunciation.</p>
+
+    <div class="lang-strip">
+      <span class="lang-pill highlight">বাংলা</span>
+      <span class="lang-pill">English</span>
+      <span class="lang-pill">हिंदी</span>
+      <span class="lang-pill">اردو</span>
+      <span class="lang-pill">Français</span>
+      <span class="lang-pill">Deutsch</span>
+      <span class="lang-pill">Español</span>
+      <span class="lang-pill">中文</span>
+      <span class="lang-pill">日本語</span>
+      <span class="lang-pill">한국어</span>
+      <span class="lang-pill">العربية</span>
+      <span class="lang-pill">+ more</span>
+    </div>
+  </header>
+
+  <!-- Main Card -->
+  <div class="main-card">
+
+    <!-- Controls Row -->
+    <div class="controls-row">
+
+      <!-- Language -->
+      <div class="control-cell">
+        <div class="control-label">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+          Language
+        </div>
+        <select id="lang-select">
+          <optgroup label="⭐ Featured">
+            <option value="bn-BD" data-flag="🇧🇩">🇧🇩 বাংলা (Bangladesh)</option>
+            <option value="bn-IN" data-flag="🇮🇳">🇮🇳 বাংলা (India)</option>
+            <option value="en-US" selected>🇺🇸 English (US)</option>
+            <option value="en-GB">🇬🇧 English (UK)</option>
+            <option value="hi-IN">🇮🇳 Hindi — हिंदी</option>
+            <option value="ur-PK">🇵🇰 Urdu — اردو</option>
+          </optgroup>
+          <optgroup label="🌍 Asian Languages">
+            <option value="zh-CN">🇨🇳 Chinese (Mandarin)</option>
+            <option value="zh-TW">🇹🇼 Chinese (Traditional)</option>
+            <option value="ja-JP">🇯🇵 Japanese — 日本語</option>
+            <option value="ko-KR">🇰🇷 Korean — 한국어</option>
+            <option value="th-TH">🇹🇭 Thai — ภาษาไทย</option>
+            <option value="vi-VN">🇻🇳 Vietnamese</option>
+            <option value="id-ID">🇮🇩 Indonesian</option>
+            <option value="ms-MY">🇲🇾 Malay</option>
+            <option value="ta-IN">🇮🇳 Tamil — தமிழ்</option>
+            <option value="te-IN">🇮🇳 Telugu — తెలుగు</option>
+            <option value="ml-IN">🇮🇳 Malayalam</option>
+            <option value="kn-IN">🇮🇳 Kannada</option>
+            <option value="mr-IN">🇮🇳 Marathi</option>
+            <option value="gu-IN">🇮🇳 Gujarati</option>
+            <option value="pa-IN">🇮🇳 Punjabi</option>
+            <option value="ne-NP">🇳🇵 Nepali</option>
+            <option value="si-LK">🇱🇰 Sinhala</option>
+            <option value="my-MM">🇲🇲 Burmese</option>
+          </optgroup>
+          <optgroup label="🌍 Middle Eastern">
+            <option value="ar-SA">🇸🇦 Arabic (Saudi)</option>
+            <option value="ar-EG">🇪🇬 Arabic (Egypt)</option>
+            <option value="fa-IR">🇮🇷 Persian — فارسی</option>
+            <option value="he-IL">🇮🇱 Hebrew — עברית</option>
+            <option value="tr-TR">🇹🇷 Turkish</option>
+          </optgroup>
+          <optgroup label="🌍 European">
+            <option value="fr-FR">🇫🇷 French — Français</option>
+            <option value="de-DE">🇩🇪 German — Deutsch</option>
+            <option value="es-ES">🇪🇸 Spanish (Spain)</option>
+            <option value="es-MX">🇲🇽 Spanish (Mexico)</option>
+            <option value="it-IT">🇮🇹 Italian</option>
+            <option value="pt-BR">🇧🇷 Portuguese (Brazil)</option>
+            <option value="pt-PT">🇵🇹 Portuguese (Portugal)</option>
+            <option value="nl-NL">🇳🇱 Dutch</option>
+            <option value="pl-PL">🇵🇱 Polish</option>
+            <option value="ru-RU">🇷🇺 Russian</option>
+            <option value="sv-SE">🇸🇪 Swedish</option>
+            <option value="no-NO">🇳🇴 Norwegian</option>
+            <option value="da-DK">🇩🇰 Danish</option>
+            <option value="fi-FI">🇫🇮 Finnish</option>
+            <option value="el-GR">🇬🇷 Greek</option>
+            <option value="cs-CZ">🇨🇿 Czech</option>
+            <option value="ro-RO">🇷🇴 Romanian</option>
+            <option value="hu-HU">🇭🇺 Hungarian</option>
+            <option value="uk-UA">🇺🇦 Ukrainian</option>
+          </optgroup>
+          <optgroup label="🌍 African">
+            <option value="sw-KE">🇰🇪 Swahili</option>
+            <option value="af-ZA">🇿🇦 Afrikaans</option>
+            <option value="zu-ZA">🇿🇦 Zulu</option>
+          </optgroup>
+        </select>
+      </div>
+
+      <!-- Voice Gender -->
+      <div class="control-cell">
+        <div class="control-label">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2a3 3 0 1 0 0 6 3 3 0 0 0 0-6zm0 8c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></svg>
+          Voice
+        </div>
+        <div class="gender-toggle">
+          <button class="gender-btn active-male" id="btn-male" onclick="setGender('male')">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8zm0 10c-4.42 0-8 1.79-8 4v2h16v-2c0-2.21-3.58-4-8-4z"/></svg>
+            Male
+          </button>
+          <button class="gender-btn" id="btn-female" onclick="setGender('female')">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8zm0 10c-4.42 0-8 1.79-8 4v2h16v-2c0-2.21-3.58-4-8-4z"/></svg>
+            Female
+          </button>
+        </div>
+        <div class="voice-info" id="voice-name">Loading voices…</div>
+      </div>
+
+    </div>
+
+    <!-- Sliders Row -->
+    <div class="sliders-row">
+      <div class="slider-cell">
+        <div class="slider-header">
+          <span>Speed</span>
+          <span class="slider-val" id="speed-val">1.0×</span>
+        </div>
+        <input type="range" id="speed-range" min="0.5" max="2" step="0.05" value="1"
+          oninput="document.getElementById('speed-val').textContent = parseFloat(this.value).toFixed(2) + '×'">
+      </div>
+      <div class="slider-cell">
+        <div class="slider-header">
+          <span>Pitch</span>
+          <span class="slider-val" id="pitch-val">1.0</span>
+        </div>
+        <input type="range" id="pitch-range" min="0.5" max="2" step="0.05" value="1"
+          oninput="document.getElementById('pitch-val').textContent = parseFloat(this.value).toFixed(2)">
+      </div>
+    </div>
+
+    <!-- Textarea -->
+    <div class="textarea-wrap">
+      <textarea id="tts-input" maxlength="5000"
+        placeholder="Type or paste your text here in any language…&#10;&#10;উদাহরণ: আমি বাংলায় কথা বলতে ভালোবাসি। বাংলা ভাষা অত্যন্ত সুন্দর এবং সমৃদ্ধ।"></textarea>
+      <div class="textarea-footer">
+        <span class="char-count" id="char-count">0 / 5000</span>
+        <div class="quick-btns">
+          <button class="quick-btn" onclick="loadSample('bn')">বাংলা sample</button>
+          <button class="quick-btn" onclick="loadSample('en')">English sample</button>
+          <button class="quick-btn" onclick="document.getElementById('tts-input').value=''; updateCount()">Clear</button>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- Status -->
+  <div class="status-msg" id="status-msg"></div>
+
+  <!-- Player -->
+  <div class="player-card" id="player-card">
+    <div class="player-top">
+      <button class="play-btn" id="play-pause-btn" onclick="togglePlay()">
+        <svg id="play-icon" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+      </button>
+      <div class="player-info">
+        <div class="player-title">Now Playing</div>
+        <div class="player-voice" id="player-voice-label">—</div>
+      </div>
+      <a class="dl-btn" id="dl-btn" href="#" onclick="return false;" title="Download not available for Web Speech API">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        Download
+      </a>
+    </div>
+    <div class="waveform" id="waveform"></div>
+    <div class="progress-row">
+      <span id="time-cur">0:00</span>
+      <div class="progress-track" id="progress-track">
+        <div class="progress-fill" id="progress-fill"></div>
+      </div>
+      <span id="time-tot">—</span>
+    </div>
+  </div>
+
+  <!-- Generate Button -->
+  <button class="generate-btn" id="generate-btn" onclick="generateSpeech()">
+    <div class="btn-spinner"></div>
+    <svg class="btn-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>
+    <span class="btn-text">Generate Speech</span>
+  </button>
+
+  <!-- Features -->
+  <div class="features">
+    <div class="feat">
+      <div class="feat-icon" style="background:rgba(108,99,255,0.15);">🌐</div>
+      <h3>100+ Languages</h3>
+      <p>Every language supported by your browser's speech engine — including Bangla, Hindi, Arabic, and more.</p>
+    </div>
+    <div class="feat">
+      <div class="feat-icon" style="background:rgba(255,107,157,0.15);">🎙️</div>
+      <h3>Natural Voices</h3>
+      <p>Uses high-quality neural voices when available. Switch between male & female voices instantly.</p>
+    </div>
+    <div class="feat">
+      <div class="feat-icon" style="background:rgba(0,212,170,0.15);">⚡</div>
+      <h3>Zero Latency</h3>
+      <p>Runs entirely in your browser — no server, no API key, no waiting. Instant playback.</p>
+    </div>
+  </div>
+
+  <footer>
+    Powered by Web Speech API &amp; <a href="#">VoiceFlow</a> — works in Chrome, Edge, Safari &amp; Firefox
+  </footer>
+
+</div>
+
+<script>
+// ── State ──
+let synth = window.speechSynthesis;
+let voices = [];
+let currentGender = 'male';
+let utterance = null;
+let isPlaying = false;
+let waveInterval = null;
+let progressInterval = null;
+let startTime = 0;
+let estimatedDuration = 0;
+
+// ── Init ──
+function init() {
+  buildWaveform();
+  loadVoices();
+  synth.onvoiceschanged = loadVoices;
+  document.getElementById('tts-input').addEventListener('input', updateCount);
+  document.getElementById('lang-select').addEventListener('change', updateVoiceInfo);
+}
+
+function buildWaveform() {
+  const wf = document.getElementById('waveform');
+  for (let i = 0; i < 40; i++) {
+    const bar = document.createElement('div');
+    bar.className = 'wave-bar';
+    bar.id = 'wb-' + i;
+    wf.appendChild(bar);
+  }
+}
+
+function loadVoices() {
+  voices = synth.getVoices();
+  updateVoiceInfo();
+}
+
+function setGender(g) {
+  currentGender = g;
+  document.getElementById('btn-male').className = 'gender-btn' + (g === 'male' ? ' active-male' : '');
+  document.getElementById('btn-female').className = 'gender-btn' + (g === 'female' ? ' active-female' : '');
+  updateVoiceInfo();
+}
+
+function getBestVoice(lang, gender) {
+  if (!voices.length) return null;
+
+  // Normalize lang to base code
+  const base = lang.split('-')[0].toLowerCase();
+  const full = lang.toLowerCase();
+
+  // Filter by language
+  let pool = voices.filter(v => {
+    const vl = v.lang.toLowerCase();
+    return vl === full || vl.startsWith(base + '-') || vl.startsWith(base);
+  });
+
+  if (!pool.length) pool = voices; // fallback to all
+
+  // Try to match gender from voice name keywords
+  const femaleKw = /female|woman|girl|zira|cortana|samantha|susan|victoria|karen|moira|fiona|tessa|veena|heera|raveena|neerja|lekha|priya|aria|jenny|ana|michelle|betty|emma|amy|alice|isabela|ioana|stefanos|kyoko|yuna|sin-ji|hui-cheng|meijia|xiaoyi/i;
+  const maleKw = /male|man|boy|david|james|mark|paul|jorge|javier|carlos|diego|pedro|thomas|george|luca|matteo|ivan|stefan|pita|otoya|hyunsu|kangkang|zhiwei|yunyang/i;
+
+  let genderPool = pool.filter(v => {
+    if (gender === 'female') return femaleKw.test(v.name);
+    if (gender === 'male') return maleKw.test(v.name);
+    return true;
+  });
+
+  if (!genderPool.length) genderPool = pool;
+
+  // Prefer local/enhanced voices
+  const local = genderPool.find(v => v.localService);
+  return local || genderPool[0];
+}
+
+function updateVoiceInfo() {
+  const lang = document.getElementById('lang-select').value;
+  const voice = getBestVoice(lang, currentGender);
+  const el = document.getElementById('voice-name');
+  if (voice) {
+    el.innerHTML = `Using: <span>${voice.name}</span>`;
+  } else {
+    el.textContent = voices.length ? 'No matching voice found' : 'Voices loading…';
+  }
+}
+
+function updateCount() {
+  const len = document.getElementById('tts-input').value.length;
+  const el = document.getElementById('char-count');
+  el.textContent = len + ' / 5000';
+  el.className = 'char-count' + (len > 4500 ? ' limit' : len > 3500 ? ' warn' : '');
+}
+
+function loadSample(lang) {
+  const samples = {
+    bn: `আমি বাংলায় কথা বলতে ভালোবাসি। বাংলা ভাষা পৃথিবীর অন্যতম সুন্দর ও সমৃদ্ধ ভাষা। আমাদের ভাষার জন্য আমরা গর্বিত। ভাষার মাধ্যমে আমরা আমাদের হৃদয়ের কথা প্রকাশ করি।`,
+    en: `Welcome to VoiceFlow, the natural text-to-speech experience. This tool converts any text into lifelike audio using your browser's built-in voice engine. It supports over a hundred languages and dialects, including fluent Bangla, Hindi, Arabic, and many more.`
+  };
+
+  document.getElementById('tts-input').value = samples[lang] || '';
+  if (lang === 'bn') {
+    document.getElementById('lang-select').value = 'bn-BD';
+  } else {
+    document.getElementById('lang-select').value = 'en-US';
+  }
+  updateVoiceInfo();
+  updateCount();
+}
+
+// ── Speech Generation ──
+function generateSpeech() {
+  const text = document.getElementById('tts-input').value.trim();
+  if (!text) { showStatus('Please enter some text first.', 'error'); return; }
+
+  // Stop any current
+  stopSpeech();
+
+  const lang = document.getElementById('lang-select').value;
+  const speed = parseFloat(document.getElementById('speed-range').value);
+  const pitch = parseFloat(document.getElementById('pitch-range').value);
+  const voice = getBestVoice(lang, currentGender);
+
+  utterance = new SpeechSynthesisUtterance(text);
+  utterance.lang = lang;
+  utterance.rate = speed;
+  utterance.pitch = pitch;
+  if (voice) utterance.voice = voice;
+
+  // Estimate duration (rough: 150 words/min at rate 1)
+  const wordCount = text.split(/\s+/).length;
+  estimatedDuration = (wordCount / (150 * speed)) * 60;
+
+  utterance.onstart = () => {
+    isPlaying = true;
+    startTime = Date.now();
+    setLoading(false);
+    showPlayer(voice);
+    updatePlayBtn(true);
+    startWaveAnimation();
+    startProgress();
+    hideStatus();
+  };
+
+  utterance.onend = () => {
+    isPlaying = false;
+    updatePlayBtn(false);
+    stopWaveAnimation();
+    clearInterval(progressInterval);
+    document.getElementById('progress-fill').style.width = '100%';
+    document.getElementById('time-cur').textContent = formatTime(estimatedDuration);
+  };
+
+  utterance.onerror = (e) => {
+    setLoading(false);
+    stopWaveAnimation();
+    showStatus('Speech synthesis failed. Try a different browser or language.', 'error');
+  };
+
+  setLoading(true);
+  synth.speak(utterance);
+}
+
+function stopSpeech() {
+  synth.cancel();
+  isPlaying = false;
+  updatePlayBtn(false);
+  stopWaveAnimation();
+  clearInterval(progressInterval);
+}
+
+function togglePlay() {
+  if (!utterance) return;
+  if (isPlaying) {
+    synth.pause();
+    isPlaying = false;
+    updatePlayBtn(false);
+    stopWaveAnimation();
+  } else {
+    synth.resume();
+    isPlaying = true;
+    updatePlayBtn(true);
+    startWaveAnimation();
+    startProgress();
+  }
+}
+
+function updatePlayBtn(playing) {
+  const icon = document.getElementById('play-icon');
+  icon.innerHTML = playing
+    ? '<rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/>'
+    : '<path d="M8 5v14l11-7z"/>';
+}
+
+function showPlayer(voice) {
+  const card = document.getElementById('player-card');
+  card.classList.add('visible');
+  document.getElementById('player-voice-label').textContent =
+    voice ? `${voice.name} · ${voice.lang}` : 'Default Voice';
+  document.getElementById('time-tot').textContent = formatTime(estimatedDuration);
+}
+
+function setLoading(on) {
+  const btn = document.getElementById('generate-btn');
+  btn.classList.toggle('loading', on);
+  btn.disabled = on;
+}
+
+function showStatus(msg, type) {
+  const el = document.getElementById('status-msg');
+  el.textContent = msg;
+  el.className = 'status-msg ' + type;
+}
+
+function hideStatus() {
+  document.getElementById('status-msg').className = 'status-msg';
+}
+
+// ── Waveform animation ──
+function startWaveAnimation() {
+  stopWaveAnimation();
+  waveInterval = setInterval(() => {
+    for (let i = 0; i < 40; i++) {
+      const h = isPlaying ? Math.random() * 38 + 4 : 6;
+      const bar = document.getElementById('wb-' + i);
+      if (bar) {
+        bar.style.height = h + 'px';
+        bar.classList.toggle('active', isPlaying && h > 24);
+      }
+    }
+  }, 80);
+}
+
+function stopWaveAnimation() {
+  clearInterval(waveInterval);
+  for (let i = 0; i < 40; i++) {
+    const bar = document.getElementById('wb-' + i);
+    if (bar) { bar.style.height = '6px'; bar.classList.remove('active'); }
+  }
+}
+
+// ── Progress ──
+function startProgress() {
+  clearInterval(progressInterval);
+  progressInterval = setInterval(() => {
+    if (!isPlaying) return;
+    const elapsed = (Date.now() - startTime) / 1000;
+    const pct = Math.min((elapsed / estimatedDuration) * 100, 100);
+    document.getElementById('progress-fill').style.width = pct + '%';
+    document.getElementById('time-cur').textContent = formatTime(elapsed);
+  }, 200);
+}
+
+function formatTime(s) {
+  s = Math.max(0, Math.round(s));
+  return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+}
+
+// ── Start ──
+window.addEventListener('DOMContentLoaded', init);
+</script>
+
+</body>
+</html>
